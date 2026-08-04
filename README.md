@@ -1,8 +1,14 @@
 # ☁️ CloudPulse — DevOps Capstone Project
 
-**A full-stack cloud monitoring web application built with a complete DevOps pipeline.**
+![Status](https://img.shields.io/badge/Status-Completed-success?style=for-the-badge)
+![AWS](https://img.shields.io/badge/AWS-EC2%20%7C%20VPC-FF9900?style=for-the-badge&logo=amazonaws)
+![Terraform](https://img.shields.io/badge/Terraform-Infrastructure_as_Code-7B42BC?style=for-the-badge&logo=terraform)
+![Jenkins](https://img.shields.io/badge/Jenkins-CI%2FCD_Pipeline-D24939?style=for-the-badge&logo=jenkins)
+![Docker](https://img.shields.io/badge/Docker-Containerization-2496ED?style=for-the-badge&logo=docker)
 
-> **Author:** Malik Abdullah Awan | **AWS Account:** `142559108147` | **Region:** `ap-south-1` (Mumbai)
+**A full-stack cloud monitoring web application built with a complete, automated DevOps pipeline.**
+
+> **Author:** Malik Abdullah Awan | **AWS Region:** `ap-south-1` (Mumbai) | **Live Server:** `http://13.126.38.242:3000`
 
 ---
 
@@ -10,24 +16,23 @@
 - [What is CloudPulse?](#what-is-cloudpulse)
 - [Architecture Overview](#architecture-overview)
 - [Tech Stack & Why We Chose It](#tech-stack--why-we-chose-it)
-- [What Has Been Built (Step by Step)](#what-has-been-built-step-by-step)
-- [Architecture Decision: EKS → EC2 + Docker Compose](#architecture-decision-eks--ec2--docker-compose)
-- [Current Status](#current-status)
-- [Next Steps (What Still Needs to Be Done)](#next-steps-what-still-needs-to-be-done)
+- [The CI/CD Pipeline Workflow](#the-cicd-pipeline-workflow)
+- [Key Engineering Challenges Solved](#key-engineering-challenges-solved)
 - [Directory Structure](#directory-structure)
-- [Interview Talking Points](#interview-talking-points)
 
 ---
 
 ## What is CloudPulse?
 
-CloudPulse is a real-time cloud resource monitoring web application. It has three main components running as microservices:
+CloudPulse is a real-time cloud resource monitoring web application. It is built as a distributed microservices architecture consisting of:
 
 | Service | Language | Role |  
 |---|---|---|
 | **Frontend** | HTML/JS | Browser UI that displays cloud metrics |
-| **Backend** | Python (Flask) | REST API that serves data to the frontend |
-| **Worker** | Python | Background process that polls cloud metrics |
+| **Backend** | Python (FastAPI) | REST API that serves data to the frontend |
+| **Worker** | Python | Background process that pulls tasks from a Redis queue |
+| **Database** | SQLite | Shared volume database storing task status |
+| **Cache/Queue**| Redis | Message broker for background tasks |
 
 The goal of this project is not just the application itself — it is to build a **fully automated DevOps pipeline** around it that mirrors real-world production engineering.
 
@@ -35,184 +40,100 @@ The goal of this project is not just the application itself — it is to build a
 
 ## Architecture Overview
 
-```
-Developer pushes code to GitHub
-        │
-        ▼
-┌───────────────────┐
-│   Jenkins (CI/CD) │  ← Running on EC2 (15.206.73.240)
-│   Port: 8080      │
-└───────┬───────────┘
-        │  1. Pulls code from GitHub
-        │  2. Builds Docker Images
-        │  3. Runs Docker Compose to deploy
-        ▼
-┌───────────────────┐
-│  Docker Compose   │  ← Orchestrates all containers on EC2
-│  - frontend       │
-│  - backend        │
-│  - worker         │
-│  - redis          │
-└───────────────────┘
-        │
-        ▼
-  Live App accessible at:
-  http://15.206.73.240:3000
+```mermaid
+graph TD
+    A[Developer Pushes Code] -->|GitHub Webhook| B(Jenkins CI/CD)
+    B -->|Builds & Pushes| C[Docker Hub Registry]
+    B -->|SSH Deploy| D[AWS EC2 Instance]
+    
+    subgraph AWS EC2 [Live Environment - AWS EC2]
+        E(Docker Compose)
+        E --> F[React Frontend:3000]
+        E --> G[FastAPI Backend:8000]
+        E --> H[Python Worker]
+        E --> I[(Redis Cache)]
+        E --> J[(Shared SQLite Volume)]
+        
+        F --> G
+        G --> I
+        H --> I
+        G --> J
+        H --> J
+    end
 ```
 
 ---
 
 ## Tech Stack & Why We Chose It
 
-### 1. 🐳 Docker — The Packaging Tool
-- **What it does:** Wraps the app and all its dependencies into a portable container image.
-- **Why we need it:** Guarantees the app runs identically on any machine — your laptop, the EC2 server, or any cloud. Eliminates the "it works on my machine" problem forever.
-- **Files:** `Dockerfile.frontend`, `Dockerfile.python`
+### 1. 🐳 Docker & Docker Compose — Container Orchestration
+- **What it does:** Wraps the app and all its dependencies into portable container images and orchestrates them.
+- **Why we need it:** Guarantees the app runs identically on any machine. `docker-compose` ensures the frontend, backend, worker, and Redis containers start together on the same network with shared data volumes.
 
-### 2. 🔧 Jenkins — The Automation Engine (CI/CD)
-- **What it does:** Watches GitHub for new code commits. When a developer pushes code, Jenkins automatically builds, tests, and deploys the new version without any human involvement.
-- **Why we need it:** This is Continuous Integration / Continuous Deployment (CI/CD). Without it, deploying the app is a manual, error-prone, 30-minute process every single time. Jenkins reduces that to 0 minutes of human effort.
-- **Files:** `jenkinsfile`
+### 2. 🔧 Jenkins — Continuous Integration & Deployment (CI/CD)
+- **What it does:** Watches GitHub for new code commits. When a developer pushes code, Jenkins automatically builds the Docker images, pushes them to Docker Hub, and deploys the new version without human involvement.
+- **Why we need it:** Automates the software delivery process, reducing deployment time from 30 manual minutes to 0 minutes of human effort.
 
-### 3. 🏗️ Terraform — The Infrastructure Builder
-- **What it does:** Defines your entire cloud infrastructure as code. Instead of clicking around the AWS console, you write HCL files and Terraform provisions everything automatically.
-- **Why we need it:** Infrastructure as Code (IaC) means your entire server setup is version-controlled, repeatable, and documented. If the server dies, you run one command (`terraform apply`) and it's recreated in minutes.
-- **Files:** `cloudpulse-terraform/main.tf`
+### 3. 🏗️ Terraform — Infrastructure as Code (IaC)
+- **What it does:** Defines the entire cloud infrastructure as code. Terraform automatically provisions the VPC, Subnets, Security Groups, Internet Gateways, and the EC2 server.
+- **Why we need it:** Ensures the server setup is version-controlled, repeatable, and documented. 
 
-### 4. 📜 Shell Scripting — The Configuration Tool
-- **What it does:** After Terraform creates the raw, empty EC2 server, this installs Jenkins, Docker, and Docker Compose on it automatically via EC2 User Data.
-- **Why we need it:** Configuration Management means the software setup of the server is also code, not manual work. If you replace the server, it self-configures using `jenkins-init.sh`.
-- **Files:** `cloudpulse-terraform/jenkins-init.sh`
-
-### 5. 🐙 Docker Compose — The Orchestrator
-- **What it does:** Runs multiple Docker containers together and manages the network between them.
-- **Why we chose this over Kubernetes:** See the Architecture Decision section below.
-- **Files:** `docker-compose.yml`
+### 4. 📜 Shell Scripting — Configuration Management
+- **What it does:** The `jenkins-init.sh` script is injected into the EC2 User Data by Terraform. It automatically installs Java 21, Jenkins, Docker, and Docker Compose on boot.
+- **Why we need it:** Configuration Management means the software setup of the server is automated. If a server dies, Terraform creates a new one, and the script self-configures it completely.
 
 ---
 
-## What Has Been Built (Step by Step)
+## The CI/CD Pipeline Workflow
 
-### ✅ Step 1: Application Code
-- CloudPulse app exists with Frontend, Backend, and Worker microservices.
+The pipeline is defined in the `jenkinsfile` and executes the following stages automatically on every `git push`:
 
-### ✅ Step 2: Docker
-- `Dockerfile.frontend` — builds the Frontend container.
-- `Dockerfile.python` — builds the Backend and Worker containers.
-
-### ✅ Step 3: Jenkins Pipeline Definition
-- `jenkinsfile` — defines the CI/CD stages: Build → Push to DockerHub → Deploy via Docker Compose.
-
-### ✅ Step 4: AWS IAM Permissions
-- Created IAM Group `mydevice` to bypass the 10-policy-per-user AWS limit.
-- Attached all required policies to the group: EKS, EC2, VPC, KMS, SSM, CloudWatch, S3, DynamoDB.
-- Added inline policy `EKSFullAccess` directly on the group to grant `eks:*` permissions.
-- **Why groups?** IAM Users are limited to 10 attached policies max. Groups have no limit, so we moved policies there.
-
-### ✅ Step 5: Terraform Infrastructure & SSH Injection
-- Default VPC mapped with 3 subnets across availability zones.
-- Security Group `jenkins-sg-new` — allows port 22 (SSH), 8080 (Jenkins), 80 (HTTP).
-- EC2 Instance `t3.micro` provisioned with Ubuntu — **Jenkins server at `15.206.73.240`**.
-- Generated an RSA SSH Key locally and injected it into Terraform (`aws_key_pair`) so we could securely log into the server to debug silent installation failures.
-
-### ✅ Step 6: EKS Attempt & Pivot (Blocked by AWS Sandbox Limits)
-- EKS Control Plane was successfully created (`cloudpulse-cluster`, Kubernetes v1.31).
-- Node group creation failed due to `VcpuLimitExceeded` — AWS Sandbox accounts have a hard cap of 8 vCPUs for On-Demand instances. See Architecture Decision below.
-
-### ✅ Step 7: EC2 User Data Script
-- `cloudpulse-terraform/jenkins-init.sh` — Bash script that installs Java 21, Jenkins, Docker, and Docker Compose automatically.
-- **Overcame silent failures:** The Jenkins GPG key signature failed and Jenkins deprecated Java 17. By SSHing into the server, we found the errors in `/var/log/cloud-init-output.log`, updated the keyserver, removed Java 17, and successfully installed Java 21.
-
-### ✅ Step 8: Docker Compose Integration
-- Created `docker-compose.yml` for local orchestration.
-- Updated `jenkinsfile` to deploy using Docker Compose.
+1. **Checkout SCM:** Pulls the latest code from GitHub.
+2. **Build Python Image:** Builds the Docker image for the Backend and Worker services.
+3. **Build Frontend Image:** Builds the Docker image for the web UI.
+4. **Push Images to Registry:** Pushes the built images to Docker Hub so they can be pulled from anywhere.
+5. **Deploy locally with Docker Compose:** Runs `docker-compose up -d` on the EC2 server to pull the new images, recreate the containers, and bring the new version live with zero downtime.
 
 ---
 
-## Architecture Decision: EKS → EC2 + Docker Compose
+## Key Engineering Challenges Solved
 
-### Original Plan: AWS EKS (Kubernetes)
-The original architecture called for an **Amazon EKS** Kubernetes cluster with:
-- 2x `t3.micro` worker nodes
-- Helm Charts for deployment manifests
-- Jenkins deploying to the cluster via `kubectl`
+Building this pipeline wasn't without hurdles. Here are the major challenges diagnosed and resolved during development:
 
-### Why We Pivoted
-After successfully creating the EKS Control Plane, node group creation failed with:
-> `VcpuLimitExceeded: You have requested more vCPU capacity than your current vCPU limit of 8 allows`
+### 1. EKS vCPU Sandbox Limits
+- **Issue:** Initially attempted to deploy on Amazon EKS (Kubernetes), but the AWS Sandbox account enforced a strict limit of 8 vCPUs.
+- **Fix:** Pivoted to a single-node architecture using Docker Compose on EC2, which perfectly fits within the free-tier constraints while still demonstrating microservice orchestration.
 
-AWS Sandbox/Free Tier accounts have a hard **8 vCPU On-Demand limit** that cannot be bypassed without a formal AWS Support quota increase request.
+### 2. EC2 Memory Thrashing & Hangs
+- **Issue:** The `t3.micro` EC2 instance only has 1GB of physical RAM. When Jenkins ran `docker build`, the kernel would run completely out of memory, causing the server to freeze and become "impaired" in AWS.
+- **Fix:** Updated the Terraform User Data script to automatically provision **2 GB of Swap Memory** (`/swapfile`). This allows the server to offload inactive memory to disk, keeping builds fast and preventing crashes.
 
-### The Solution: Docker Compose on EC2
-Instead of Kubernetes, we use **Docker Compose** on the single EC2 instance. This is:
-- ✅ A legitimate, industry-used architecture for small-to-medium workloads.
-- ✅ Completely Free Tier eligible (1x `t3.micro` only).
-- ✅ Still demonstrates CI/CD, containerization, and Infrastructure as Code.
+### 3. Shared Database State in Microservices
+- **Issue:** The Backend and Worker containers were both writing to their own separate, isolated local SQLite databases. Tasks would stay "PENDING" on the frontend because the backend couldn't see the worker's updates.
+- **Fix:** Implemented a **Docker Shared Volume** (`db_data`) mapped to `/app/data` in both containers, ensuring they read and write to the exact same database file.
 
----
-
-## Current Status
-
-| Component | Status | Notes |
-|---|---|---|
-| CloudPulse App Code | ✅ Done | Frontend, Backend, Worker |
-| Dockerfiles | ✅ Done | `Dockerfile.frontend`, `Dockerfile.python` |
-| Jenkinsfile | ✅ Done | Updated for Docker Compose deploy |
-| Terraform — EC2 Server | ✅ Done | Jenkins server at `15.206.73.240` |
-| Terraform — EKS Cluster | ⛔ Blocked | vCPU limit in AWS sandbox account |
-| `jenkins-init.sh` User Data | ✅ Done | Fixed GPG and Java 21 requirements |
-| Jenkins Installed on EC2 | ✅ Done | Running perfectly on `15.206.73.240:8080` |
-| `docker-compose.yml` | ✅ Done | Orchestrates frontend, backend, worker, redis |
-| App Live on Internet | ⏳ Pending | Needs Jenkins pipeline execution |
-
----
-
-## Next Steps (What Still Needs to Be Done)
-
-### Step 1: Configure Jenkins Jobs
-Open `http://15.206.73.240:8080`, finish the initial setup, install suggested plugins, and create an admin user.
-Then, create a new "Pipeline" job pointing to this GitHub repository.
-
-### Step 2: Set Jenkins Credentials
-Add DockerHub credentials into Jenkins:
-- ID: `dockerhub-credentials`
-- Type: Username with password (your Docker Hub username and password).
-
-### Step 3: Run the Pipeline
-Click "Build Now" in Jenkins. Jenkins will:
-1. Pull your code.
-2. Build the Docker images.
-3. Push them to DockerHub.
-4. Run `docker-compose up -d` directly on the server to start the app.
-
-### Step 4: View the Application
-Once the pipeline is green, open `http://15.206.73.240:3000` to see your live CloudPulse application!
+### 4. Python Package Module Imports
+- **Issue:** The worker container was crashing with `ModuleNotFoundError` because it was running as `python worker/worker.py`, breaking absolute imports like `from worker.database import ...`.
+- **Fix:** Changed the Docker Compose command to `python -m worker.worker` with a working directory of `/app`, instructing Python to treat the directory as a proper package.
 
 ---
 
 ## Directory Structure
 
-```
+```text
 devops Projects/
 │
 ├── Project 1/                    ← The CloudPulse Application
-│   ├── frontend/                 ← Frontend source code
-│   ├── backend/                  ← Backend source code
-│   ├── worker/                   ← Worker source code
-│   ├── Dockerfile.frontend       ← ✅ Docker build for frontend
-│   ├── Dockerfile.python         ← ✅ Docker build for backend/worker
-│   ├── jenkinsfile               ← ✅ CI/CD pipeline
-│   ├── docker-compose.yml        ← ✅ Orchestrates all containers
+│   ├── frontend/                 ← Frontend React/JS code
+│   ├── backend/                  ← FastAPI backend API
+│   ├── worker/                   ← Celery/Redis Python worker
+│   ├── Dockerfile.frontend       ← Docker build for frontend
+│   ├── Dockerfile.python         ← Docker build for backend/worker
+│   ├── jenkinsfile               ← The Jenkins CI/CD pipeline definition
+│   ├── docker-compose.yml        ← Orchestrates all containers & volumes
 │   └── README.md                 ← 📖 This file
 │
 ├── cloudpulse-terraform/         ← Infrastructure as Code
-│   ├── main.tf                   ← ✅ EC2, VPC, Security Groups, SSH Key
-│   └── jenkins-init.sh           ← ✅ Auto-install script for EC2
-│
-└── cloudpulse-ansible/           ← Configuration Management (Deprecated for User Data)
-    ├── inventory.ini             
-    └── install-jenkins.yaml      
+│   ├── main.tf                   ← Provisions EC2, VPC, Security Groups
+│   └── jenkins-init.sh           ← Auto-configures Java, Jenkins, Docker, and Swap
 ```
-
----
-
