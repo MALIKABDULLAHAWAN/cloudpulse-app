@@ -13,7 +13,8 @@ services:
 
   worker:
     image: saazhoonmain/cloudpulse-python:latest
-    command: python worker/worker.py
+    command: python -m worker.worker
+    working_dir: /app
     environment:
       - REDIS_URL=redis://redis:6379/0
       - QUEUE_NAME=task_queue
