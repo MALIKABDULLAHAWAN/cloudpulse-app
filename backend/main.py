@@ -42,7 +42,7 @@ def _try_get_redis():
 def enqueue_job(job: dict):
     r = _try_get_redis()
     if r:
-        r.lpush(QUEUE_NAME, json.dumps(job))
+        r.rpush(QUEUE_NAME, json.dumps(job))
     else:
         _local_queue.put(job)
 
