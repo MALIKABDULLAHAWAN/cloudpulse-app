@@ -3,6 +3,9 @@ version: '3.8'
 services:
   backend:
     image: saazhoonmain/cloudpulse-python:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.python
     ports:
       - "8000:8000"
     environment:
@@ -31,6 +34,9 @@ services:
 
   frontend:
     image: saazhoonmain/cloudpulse-frontend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
     ports:
       - "3000:80"
     depends_on:
@@ -38,8 +44,7 @@ services:
 
   redis:
     image: redis:alpine
-    ports:
-      - "6379:6379"
+    # Only the other services need Redis, so no port is published
 
 volumes:
   db_data:
